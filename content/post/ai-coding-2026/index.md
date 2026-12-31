@@ -171,7 +171,9 @@ Codex 负责人 Tibo 几乎借各种节点触发 Reset：发布新模型、更�
 
 ## Multi-Agent 层：并行边界、协作冲突与认知流失
 
-年初借着 Antigravity 和 GitHub Copilot 慷慨的 Claude 模型额度，我通过 [Oh My OpenCode](https://github.com/code-yeongyu/oh-my-openagent) 体验了 Multi-Agent 在复杂任务上的潜力。年中 Codex 引入 Ultra 档位时，[OpenAI 也单独展示了不同 Agent 数量下的性能曲线](https://openai.com/index/gpt-5-6/)，部分任务的效果得到了进一步提升。
+年初借着 Antigravity 和 GitHub Copilot 慷慨的 Claude 模型额度 {{%sidenote "copilot-sidenote" %}}
+老版本的 Antigravity 和 Visual Studio Code Copilot 插件的用量无法被 ccusage 插件识别，前面的年度总 token 统计中是不包含这些消耗的。所以今年的用量可能还要再多一点。
+{{% /sidenote %}}，我通过 [Oh My OpenCode](https://github.com/code-yeongyu/oh-my-openagent) 体验了 Multi-Agent 在复杂任务上的潜力。年中 Codex 引入 Ultra 档位时，[OpenAI 也单独展示了不同 Agent 数量下的性能曲线](https://openai.com/index/gpt-5-6/)，部分任务的效果得到了进一步提升。
 
 不过，真正促使我开始大规模并行使用 Agent 的原因要朴素得多。单个 Agent 自主执行任务的时间越来越长，加上前面提到的频繁 Reset，有时候仅靠一个 Agent，确实很难在短时间内消耗掉手头的额度。
 
