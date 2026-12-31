@@ -151,6 +151,12 @@ Codex 负责人 Tibo 几乎借各种节点触发 Reset：发布新模型、更�
 
 相比频繁切换模型和订阅，换掉一套磨合好的 Harness 阻力要大得多。
 
+{{< figure layout="gutter"
+  src="stackoverflow-dev-survey-2026-ai-ai-tool-switch.svg"
+  alt="2026 年开发者更换 AI 工具的主要原因及其占比。"
+  caption="尽管 AI 工具在过去一年经历了快速迭代，仍有约三分之一的受访开发者没有更换工作中使用的 AI 工具。（Stack Overflow Developer Survey 2026）"
+>}}
+
 一个 Anthropic 的重度用户，往往同时依赖 Claude 模型和 Claude Code 这套 Coding Harness。即使底层使用同一个模型，不同 Harness 在系统提示词、工具调用设计、上下文压缩策略和权限交互方式上的差异，也会带来不同的使用体验。长期使用积累下来的 Skills、Hooks、MCP 配置和操作习惯，在迁移时都可能需要重新适配。
 
 这里存在一个结构性矛盾：模型厂商希望用自有 Harness 和软件生态绑定用户，对冲模型同质化，甚至通过锁定订阅的适用范围来绑定用户；第三方 Harness 则试图屏蔽底层差异，降低更换模型的成本。两者之间的博弈今年越来越明显。
