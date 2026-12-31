@@ -1,0 +1,50 @@
+<script>
+function chartReveal(duration) {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let observer, chart, frame, container;
+  function checkFit() {
+    // A short viewport can never reach full visibility. Show the data directly.
+    if (container.getBoundingClientRect().height > window.innerHeight) finish();
+  }
+  function stopWatching() {
+    observer.disconnect();
+    window.removeEventListener('resize', checkFit);
+  }
+  function finish() {
+    if (reveal.progress === 1) return;
+    stopWatching();
+    cancelAnimationFrame(frame);
+    reduced.removeEventListener('change', finish);
+    window.removeEventListener('beforeprint', finish);
+    reveal.progress = 1;
+    chart.draw();
+  }
+  const reveal = {
+    progress: reduced.matches || !window.IntersectionObserver ? 1 : 0,
+    finish,
+    watch(target, wrapper) {
+      if (reveal.progress === 1) return;
+      chart = target;
+      container = wrapper;
+      reduced.addEventListener('change', finish);
+      window.addEventListener('beforeprint', finish);
+      observer = new IntersectionObserver(([entry]) => {
+        if (reveal.progress === 1 || entry.intersectionRatio < 1) return;
+        stopWatching();
+        const start = performance.now();
+        function tick(now) {
+          if (now - start >= duration) return finish();
+          reveal.progress = Math.max(0, (now - start) / duration);
+          chart.draw();
+          frame = requestAnimationFrame(tick);
+        }
+        frame = requestAnimationFrame(tick);
+      }, {threshold: 1});
+      observer.observe(container);
+      window.addEventListener('resize', checkFit);
+      checkFit();
+    }
+  };
+  return reveal;
+}
+</script>

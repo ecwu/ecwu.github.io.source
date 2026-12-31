@@ -1,0 +1,438 @@
+<style>
+#eci {margin:1rem 0;font:14px/1.4 system-ui,sans-serif}
+#eci .legend {display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center}
+#eci .sources {margin-left:auto;font-size:13px}
+#eci button {cursor:pointer;color:inherit;font:inherit;padding:3px 0}
+#eci button[aria-pressed=false] {opacity:.48}
+#eci .swatch {display:inline-block;width:11px;height:11px;background:var(--v);border-radius:2px;margin-right:6px}
+#eci .plot {position:relative;height:clamp(280px,36vh,400px)}
+#eci canvas {display:block;width:100%;margin:0}
+#eci .popup {position:absolute;z-index:5;pointer-events:none;width:min(295px,95%);padding:10px 12px;background:white;color:#111827;border:1px solid #8885;border-radius:8px;box-shadow:0 4px 16px #0002;font-size:13px}
+.dark #eci .popup {background:#18181b;color:#f3f4f6}
+#eci .popup.pinned {pointer-events:auto}
+#eci .popup:not(.pinned) button {display:none}
+#eci .popup button {position:absolute;right:-6px;top:-9px;border-radius:50%;background:inherit;width:24px;border:1px solid #8885;padding:0}
+#eci .popupContent {max-height:45vh;overflow:auto}
+#eci .pair,#eci .t-head {display:flex;gap:8px;align-items:baseline;justify-content:space-between}
+#eci .pair strong {flex:1;overflow-wrap:anywhere;color:inherit}
+#eci .t-head {opacity:.75}
+#eci .popup section {margin:0;padding:0}
+#eci .popup section+section {margin-top:8px}
+</style>
+<div id="eci">
+  <div class="legend" role="group" aria-label="按厂商筛选散点"></div>
+  <div class="plot">
+    <canvas tabindex="0" role="img" aria-label="2026 年模型 ECI 与历次最高分。左右键浏览型号，回车固定，Esc 关闭。"></canvas>
+    <div class="popup" hidden><button type="button" aria-label="关闭">×</button><div class="popupContent"></div></div>
+  </div>
+  <div class="legend"><span>● 开放权重</span><span>× 未开放权重</span>
+    <span class="sources">数据来源 <a href="https://epoch.ai/eci">Epoch AI</a> · <a href="https://www.numbericle.com/leaderboards/epoch-eci/">Numbericle</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
+  </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+const reveal=chartReveal(2100);
+const root=document.getElementById('eci');
+const canvas=root.querySelector('canvas'),tip=root.querySelector('.popup'),selected=new Set();
+const labs=["OpenAI", "Anthropic", "Google", "xAI", "Meta", "DeepSeek", "Alibaba", "Moonshot", "Z.ai"];
+const names={xAI:'xAI (SpaceX AI)'};
+const light=['#079875','#db6c3e','#dba010','#252933','#008de1','#344ceb','#8351cf','#cc3982','#d73e42'];
+const dark=['#4ed5b1','#ff966b','#ffcf4f','#e2e8f0','#4bbefb','#829dff','#b799ff','#fc79bb','#ff686c'];
+const palette=()=>document.documentElement.classList.contains('dark')?dark:light;
+const color=lab=>palette()[labs.indexOf(lab)];
+const dot=lab=>'<span class="swatch" aria-hidden="true" style="--v:'+color(lab)+'"></span>';
+const origin=Date.UTC(2026,0,1), day=86400000;
+const dayOf=d=>(Date.parse('2026-'+d+'T00:00:00Z')-origin)/day;
+const monthStart=Array.from({length:13},(_,i)=>(Date.UTC(2026,i,1)-origin)/day);
+const records=[
+["OpenAI", "03-05", "GPT-5.4", 157.7, "closed"],
+["OpenAI", "03-05", "GPT-5.4 Pro", 160.9, "closed"],
+["OpenAI", "04-23", "GPT-5.5", 160.2, "closed"],
+["OpenAI", "04-23", "GPT-5.5 Pro", 163, "closed"],
+["OpenAI", "07-09", "GPT-5.6 Sol", 162.9, "closed"],
+["OpenAI", "07-09", "GPT-5.6 Terra", 160.6, "closed"],
+["OpenAI", "09-03", "GPT-6 Astra", 169.4, "closed"],
+["OpenAI", "09-22", "GPT-6 Sol", 163.8, "closed"],
+["OpenAI", "09-29", "GPT-6.1 Sol", 168, "closed"],
+["OpenAI", "11-17", "GPT-6.2 Astra", 171.1, "closed"],
+["OpenAI", "11-17", "GPT-6.2 Sol", 169.4, "closed"],
+["OpenAI", "12-11", "GPT-6.3 Astra", 174.8, "closed"],
+["Anthropic", "02-05", "Claude Opus 4.6", 156, "closed"],
+["Anthropic", "04-16", "Claude Opus 4.7", 156.9, "closed"],
+["Anthropic", "05-28", "Claude Opus 4.8", 159.6, "closed"],
+["Anthropic", "06-09", "Claude Fable 5", 163.6, "closed"],
+["Anthropic", "07-24", "Claude Opus 5", 164.2, "closed"],
+["Anthropic", "09-01", "Claude Fable 5.1", 166.2, "closed"],
+["Anthropic", "09-22", "Claude Opus 5.5", 168.3, "closed"],
+["Anthropic", "11-09", "Claude Fable 5.2", 172.1, "closed"],
+["Anthropic", "12-21", "Claude Opus 5.6", 175.8, "closed"],
+["Google", "02-19", "Gemini 3.1 Pro Preview", 155.8, "closed"],
+["Google", "05-19", "Gemini 3.5 Flash", 155, "closed"],
+["Google", "07-21", "Gemini 3.6 Flash", 154.9, "closed"],
+["Google", "08-13", "Gemini 3.7 Flash", 158.4, "closed"],
+["Google", "09-02", "Gemini 3.8 Flash", 158.2, "closed"],
+["Google", "10-13", "Gemini 4 Argon", 166.4, "closed"],
+["Google", "11-10", "Gemini 4 Carbon", 169.6, "closed"],
+["Google", "11-18", "Gemini 4 Neon", 170.9, "closed"],
+["xAI", "02-17", "Grok 4.20 (Reasoning)", 151.7, "closed"],
+["xAI", "07-08", "Grok 4.5", 154.8, "closed"],
+["xAI", "08-12", "Grok 4.6", 157.6, "closed"],
+["xAI", "09-21", "Grok 4.7", 156.2, "closed"],
+["Meta", "04-08", "Muse Spark", 152, "closed"],
+["Meta", "07-09", "Muse Spark 1.1", 154.5, "closed"],
+["Meta", "08-05", "Muse Spark 1.2", 154.7, "closed"],
+["Meta", "09-02", "Muse Spark 1.3", 158.1, "closed"],
+["Meta", "10-12", "Muse Wonder", 161.7, "closed"],
+["DeepSeek", "04-24", "DeepSeek V4 Pro Preview", 149.9, "open"],
+["DeepSeek", "04-24", "DeepSeek V4 Flash Preview", 146.6, "open"],
+["DeepSeek", "07-31", "DeepSeek V4 Flash 0731", 154.1, "open"],
+["DeepSeek", "08-13", "DeepSeek V4 Pro 0813", 155.7, "open"],
+["DeepSeek", "09-10", "DeepSeek V4.1 Flash", 156.6, "open"],
+["DeepSeek", "10-17", "DeepSeek V4.1 Flash 1017", 158.8, "open"],
+["Alibaba", "02-16", "Qwen3.5 Plus", 146.8, "closed"],
+["Alibaba", "02-16", "Qwen3.5 397B-A17B", 147.6, "open"],
+["Alibaba", "04-02", "Qwen3.6 Plus", 148.5, "closed"],
+["Alibaba", "04-20", "Qwen3.6 Max Preview", 149.2, "closed"],
+["Alibaba", "05-20", "Qwen3.7 Max", 154.4, "closed"],
+["Alibaba", "06-01", "Qwen3.7 Plus", 147.6, "closed"],
+["Alibaba", "08-03", "Qwen3.8 Max", 157.4, "closed"],
+["Alibaba", "11-16", "Qwen4 Max", 159.5, "closed"],
+["Moonshot", "01-27", "Kimi K2.5", 148.5, "open"],
+["Moonshot", "04-20", "Kimi K2.6", 151.5, "open"],
+["Moonshot", "06-12", "Kimi K2.7 Code", 151, "open"],
+["Moonshot", "07-16", "Kimi K3", 158.3, "open"],
+["Moonshot", "10-24", "Kimi K3.1 Pro", 161, "open"],
+["Z.ai", "02-11", "GLM-5", 146.3, "open"],
+["Z.ai", "03-27", "GLM-5.1", 150.4, "open"],
+["Z.ai", "06-15", "GLM-5.2", 153, "open"],
+["Z.ai", "08-14", "GLM-5.3", 156.8, "open"],
+["Z.ai", "08-26", "GLM-5.3-Flash", 153.4, "open"],
+["Z.ai", "11-23", "GLM-5.4", 157.5, "open"]
+].map(([lab,d,title,value,group])=>({lab,d,title,value,group,x:dayOf(d)}))
+.sort((a,b)=>a.x-b.x||b.value-a.value);
+const num=r=>r.value.toFixed(1);
+function highs(list){
+ const result=[];
+ for(const point of list){
+  if(!result.length||point.value>result[result.length-1].value)result.push(point);
+ }
+ return result;
+}
+const ui=getComputedStyle(document.body).fontFamily;
+const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const groups=['closed','open'],cutoff=dayOf('12-29');
+const titleOf={open:'开放权重',closed:'未开放权重'};
+const ink=g=>palette()===dark?(g==='closed'?'#90baff':'#52dabb'):(g==='closed'?'#154fc7':'#047d68');
+// Both reference curves always use the complete, date-sorted release set.
+const runs=Object.fromEntries(groups.map(g=>[g,highs(records.filter(r=>r.group===g))]));
+const frontier=groups.flatMap(g=>runs[g]).sort((a,b)=>a.x-b.x||b.value-a.value);
+let shown=[],activeLabs=labs,chart,
+ pinned=false,probe=null,focusModel=null,positions=[];
+const gap=(a,b)=>a&&b?(a.value-b.value).toFixed(1):null;
+const fmtDay=x=>new Date(origin+x*day).toISOString().slice(5,10);
+const current=(g,x)=>runs[g].filter(r=>r.x<=x).at(-1);
+function layout(w,h){
+ const phone=w<620;
+ return {left:phone?30:42,top:15,bottom:32,right:phone?46:86,phone,radius:phone?3.5:4.7,w,h};
+}
+let theme;
+function updateTheme(){
+ theme=palette()===dark
+  ? {paper:'#18181b',sub:'#b1b8c5',line:'#41434b',grid:'#34363f',guide:'#2c2d34',faint:'#a1a1aa'}
+  : {paper:'#fff',sub:'#596371',line:'#dce1e7',grid:'#e4e8ee',guide:'#edf0f4',faint:'#737b87'};
+ refresh();
+}
+const controls=['全部',...labs].map((lab,i)=>{
+ const b=document.createElement('button');
+ b.type='button'; if(!i){b.className='all';b.textContent=lab}
+ else{
+  b.title=(names[lab]||lab)+' · '+records.filter(r=>r.lab===lab).length+' 个评分';
+ }
+ b.onclick=()=>{
+  reveal.finish();
+  if(i===0)selected.clear();
+  else if(selected.has(lab))selected.delete(lab);
+  else selected.add(lab);
+  if(selected.size===labs.length)selected.clear();
+ refresh();
+ };
+ root.querySelector('.legend').appendChild(b);return b;
+});
+function paintLegend(){
+ controls.forEach((b,i)=>{
+  const lab=labs[i-1];
+  if(i)b.innerHTML=dot(lab)+escape(lab);
+  b.setAttribute('aria-pressed',String(i?activeLabs.includes(lab):!selected.size));
+ });
+}
+function rule(ctx,x1,y1,x2,y2,c,dash=[],size=1){
+ ctx.beginPath();ctx.setLineDash(dash);ctx.lineWidth=size;ctx.strokeStyle=c;
+ ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([]);
+}
+function axisLayer(c){
+ const {ctx,chartArea:A,scales:{x,y},width:w,height:h}=c;
+ const {phone}=layout(w,h);
+ const X=v=>x.getPixelForValue(v),Y=v=>y.getPixelForValue(v);
+ ctx.save();ctx.textBaseline='middle';
+ ctx.fillStyle=theme.sub;ctx.font='400 '+(phone?11:12.5)+'px '+ui;
+ const baseline=A.bottom;
+ for(let i=0;i<13;i++){
+  const xx=Math.round(X(monthStart[i]))+.5;
+  if(i&&i<12&&i%3===0)rule(ctx,xx,A.top,xx,baseline,theme.guide);
+  if(i===12)break;
+  ctx.textAlign='center';
+  let text=(i+1)+(phone?'月':' 月');
+  if(A.width<365 && i%3!==0 && i!==11)continue;
+  ctx.fillText(text,X((monthStart[i]+monthStart[i+1])/2),h-12);
+ }
+ ctx.textAlign='right';
+ for(let i=y.min;i<=y.max;i+=5){
+  const yy=Math.round(Y(i))+.5;
+  ctx.fillStyle=theme.sub;ctx.fillText(i,A.left-(phone?6:11),yy);
+  rule(ctx,A.left,yy,A.right,yy,i===y.min?theme.line:theme.grid);
+ }
+ ctx.restore();
+}
+function positionPoints(c){
+ positions=[];
+ c.data.datasets.forEach((ds,i)=>{
+  c.getDatasetMeta(i).data.forEach((p,j)=>positions.push({r:ds.data[j].event,x:p.x,y:p.y,radius:p.options.radius,stroke:p.options.borderWidth}));
+ });
+}
+function padding(w,h){
+ const {left,right,top,bottom}=layout(w,h);
+ return {left,right,top,bottom};
+}
+function cross(ctx,x,y,radius,hue,width){
+ const d=radius*Math.SQRT1_2;
+ ctx.beginPath();ctx.moveTo(x-d,y-d);ctx.lineTo(x+d,y+d);
+ ctx.moveTo(x+d,y-d);ctx.lineTo(x-d,y+d);
+ ctx.strokeStyle=hue;ctx.lineWidth=width;ctx.stroke();
+}
+const popDays=22;
+const markerScale=age=>1-Math.max(0,1-age/popDays)**3;
+function drawSteps(c,day){
+ const {ctx,scales:{x,y},chartArea:A,width:w}=c;
+ const X=v=>x.getPixelForValue(v),Y=v=>y.getPixelForValue(v),phone=w<620;
+ ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+ for(const g of groups){
+  const chain=runs[g];
+  if(!chain.length||chain[0].x>day)continue;
+  ctx.beginPath();
+  let prev=chain[0];
+  ctx.moveTo(X(prev.x),Y(prev.value));
+  for(const r of chain.slice(1)){
+   if(r.x>day)break;
+   ctx.lineTo(X(r.x),Y(prev.value));
+   ctx.lineTo(X(r.x),Y(r.value));
+   prev=r;
+  }
+  ctx.lineTo(X(Math.min(day,cutoff)),Y(prev.value));
+  ctx.strokeStyle=ink(g);ctx.lineWidth=phone?2.25:2.8;ctx.stroke();
+ }
+ if(probe!==null&&!focusModel)rule(ctx,X(probe),A.top,X(probe),A.bottom,theme.faint,[3,4],1);
+ // Separate each X from the reference curves behind it.
+ for(const p of positions){
+  if(p.r.x>=day||p.r.group!=='closed')continue;
+  const scale=markerScale(day-p.r.x);
+  cross(ctx,p.x,p.y,p.radius*scale,theme.paper,(p.stroke+1.9)*scale);
+ }
+ ctx.restore();
+}
+function drawEnds(c){
+ const {ctx,scales:{x,y},chartArea:A,width:w}=c;
+ const phone=w<620,space=phone?32:38,X=x.getPixelForValue(cutoff);
+ const ends=groups.filter(g=>runs[g].length).map(g=>{
+  const r=runs[g].at(-1),v=y.getPixelForValue(r.value);
+  return {r,g,v,ty:v};
+ }).sort((a,b)=>a.v-b.v);
+ if(ends.length===2&&ends[1].v-ends[0].v<space){
+  const mid=Math.max(A.top+space/2,Math.min(A.bottom-space/2,(ends[0].v+ends[1].v)/2));
+  ends[0].ty=mid-space/2;ends[1].ty=mid+space/2;
+ }
+ ctx.save();ctx.textBaseline='middle';
+ for(const {r,g,v,ty} of ends){
+  const hue=ink(g);
+  ctx.fillStyle=hue;
+  if(Math.abs(ty-v)>.5)rule(ctx,X,v,A.right+5,ty,hue,[],1);
+  ctx.textAlign=phone?'center':'left';
+  const labelX=A.right+(phone?23:10);
+  ctx.font='600 '+(phone?14:13)+'px '+ui;
+  ctx.fillText(phone?(g==='closed'?'×':'●'):titleOf[g],labelX,ty-(phone?8:9));
+  ctx.font='650 '+(phone?11.8:14)+'px '+ui;
+  ctx.fillText(r.value.toFixed(1),labelX,ty+(phone?7:9));
+  if(probe!==null&&!focusModel){
+   const record=current(g,probe);
+   if(!record)continue;
+   const px=x.getPixelForValue(probe),py=y.getPixelForValue(record.value);
+   if(g==='closed'){
+    cross(ctx,px,py,phone?5.4:6.4,theme.paper,5);
+    cross(ctx,px,py,phone?5.4:6.4,hue,2.4);
+   }else{
+    ctx.beginPath();ctx.arc(px,py,phone?4.5:5.7,0,Math.PI*2);
+    ctx.fillStyle=hue;ctx.fill();ctx.strokeStyle=theme.paper;ctx.lineWidth=1.5;ctx.stroke();
+   }
+  }
+ }
+ if(focusModel){
+  const r=focusModel;
+  ctx.beginPath();ctx.arc(x.getPixelForValue(r.x),y.getPixelForValue(r.value),phone?5.5:7,0,Math.PI*2);
+  ctx.strokeStyle=color(r.lab);ctx.lineWidth=1.5;ctx.stroke();
+ }
+ ctx.restore();
+}
+const paperGrid={
+ id:'recordEvolution',
+ beforeDatasetsDraw(c){
+  axisLayer(c);
+  positionPoints(c);
+  const day=reveal.progress*(365+popDays);
+  drawSteps(c,day);
+  if(reveal.progress===1)return;
+  // Match each marker to its release date, including simultaneous releases.
+  const {ctx}=c;
+  for(const meta of c.getSortedVisibleDatasetMetas().reverse()){
+   meta.data.forEach((point,i)=>{
+    const age=day-c.data.datasets[meta.index].data[i].x;
+    if(age<=0)return;
+    const scale=markerScale(age);
+    ctx.save();
+    ctx.translate(point.x,point.y);
+    ctx.scale(scale,scale);
+    ctx.translate(-point.x,-point.y);
+    point.draw(ctx);
+    ctx.restore();
+   });
+  }
+  return false;
+ },
+ afterDatasetsDraw(c){drawEnds(c)}
+};
+const isClosed=q=>q.raw?.event?.group==='closed';
+function datasets(){
+ return activeLabs.map(lab=>({
+  label:lab,
+  data:shown.filter(r=>r.lab===lab).map(r=>({x:r.x,y:r.value,event:r,high:frontier.includes(r)})),
+  pointStyle:q=>isClosed(q)?'crossRot':'circle',
+  pointRadius:q=>{
+   const phone=q.chart.width<620;
+   if(isClosed(q))return (phone?4.1:5)+(q.raw.high ? 0.65 : 0);
+   return q.raw?.high?layout(q.chart.width,q.chart.height).radius:(phone?3:4);
+  },
+  pointBackgroundColor:color(lab),
+  pointBorderColor:q=>isClosed(q)?color(lab):theme.paper,
+  pointBorderWidth:q=>isClosed(q)?(q.chart.width<620?1.9:2.2):(q.raw?.high?1.3:1.05),
+  showLine:false,clip:false
+ }));
+}
+function refresh(){
+ pinned=false;probe=null;focusModel=null;tip.hidden=true;
+ activeLabs=labs.filter(lab=>!selected.size||selected.has(lab));
+ shown=records.filter(r=>activeLabs.includes(r.lab));
+ paintLegend();
+ const yMin=145,yMax=180;
+ if(chart){
+  chart.options.layout.padding=padding(chart.width,chart.height);
+  chart.options.scales.y.min=yMin;chart.options.scales.y.max=yMax;
+  chart.data.datasets=datasets();chart.update('none');return;
+ }
+ chart=new Chart(canvas,{type:'scatter',data:{datasets:datasets()},plugins:[paperGrid],
+  options:{
+   parsing:false,responsive:true,maintainAspectRatio:false,animation:false,events:[],
+   layout:{autoPadding:false,padding:padding(canvas.parentElement.clientWidth,canvas.parentElement.clientHeight)},
+   onResize(c,size){
+    c.options.layout.padding=padding(size.width,size.height);
+    probe=null;focusModel=null;tip.hidden=true;pinned=false;
+   },
+   scales:{x:{type:'linear',display:false,min:0,max:365},y:{type:'linear',display:false,min:yMin,max:yMax}},
+   plugins:{legend:{display:false},tooltip:{enabled:false},colors:{enabled:false}}
+  }
+ });
+}
+function placeTip(container,anchor,html,lock){
+ tip.hidden=false;
+ tip.classList.toggle('pinned',lock);root.querySelector('.popupContent').innerHTML=html;
+ root.querySelector('.popupContent').scrollTop=0;
+ const tw=tip.offsetWidth,th=tip.offsetHeight,w=container.clientWidth;
+ const side=anchor.x+15+tw<w?anchor.x+15:anchor.x-15-tw>0?anchor.x-15-tw:null;
+ const y=container.getBoundingClientRect().top+anchor.y;
+ let top=side!=null?anchor.y-th/2:(y>th+30||y>innerHeight/2?anchor.y-th-15:anchor.y+16);
+ const rect=container.getBoundingClientRect();
+ top=Math.max(15-rect.top,Math.min(innerHeight-rect.top-th-10,top));
+ tip.style.left=Math.max(2,Math.min(w-tw-2,side??(w-tw)/2))+'px';
+ tip.style.top=top+'px';
+}
+function hitAt(e){
+ const b=canvas.getBoundingClientRect(),px=(e.clientX-b.left)*chart.width/b.width,py=(e.clientY-b.top)*chart.height/b.height,A=chart.chartArea;
+ if(px<A.left-4||px>A.right+5||py<A.top-6||py>A.bottom+5)return null;
+ const nearest=positions.map(p=>({p,d:Math.hypot(p.x-px,p.y-py)})).sort((a,b)=>a.d-b.d)[0];
+ if(nearest&&nearest.d<(e.pointerType==='touch'?15:9))return nearest.p.r;
+ const dx=Math.min(cutoff,Math.round(chart.scales.x.getValueForPixel(px)));
+ return !frontier.length||dx<frontier[0].x?null:dx;
+}
+function clearTip(){
+ probe=null;focusModel=null;pinned=false;tip.hidden=true;canvas.style.cursor='';chart?.draw();
+}
+function inspect(model,lock){
+ const anchor=positions.find(p=>p.r===model);
+ if(!anchor){clearTip();return}
+ focusModel=model;probe=model.x;pinned=lock;
+ // When plotted marks overlap, expose both at their true coordinates.
+ const nearby=positions.filter(p=>p.r!==model&&Math.hypot(p.x-anchor.x,p.y-anchor.y)<(chart.width<620?7:6));
+ const cards=[model,...nearby.map(p=>p.r)].map(r=>
+  '<section><div class="t-head"><time>2026-'+r.d+'</time><span class="maker">'+(r.group==='open'?'● ':'× ')+escape(r.lab)+'</span></div>'+
+  '<div class="pair"><strong>'+escape(r.title)+'</strong><b>'+num(r)+'</b></div>'+
+  '</section>').join('');
+ chart.draw();canvas.style.cursor='pointer';
+ placeTip(root.querySelector('.plot'),anchor,cards,lock);
+}
+function compare(x,lock){
+ if(x===null){clearTip();return}
+ if(typeof x==='object'){inspect(x,lock);return}
+ focusModel=null;probe=x;pinned=lock;
+ const pair=groups.map(g=>current(g,x)),diff=gap(...pair);
+ const rows=pair.map((r,i)=>{
+  if(!r)return '';
+  const g=groups[i];
+  return '<div class="pair '+g+'"><span>'+titleOf[g]+'</span><strong>'+escape(r.title)+'</strong><b>'+r.value.toFixed(1)+'</b></div>';
+ }).join('');
+ const text='<div class="t-head"><time>2026-'+fmtDay(x)+'</time>'+(diff===null?'':'<b>相差 '+Math.abs(Number(diff)).toFixed(1)+' 分</b>')+'</div>'+rows;
+ chart.draw();canvas.style.cursor='crosshair';
+ const y=chart.scales.y.getPixelForValue((pair[0]||pair[1]).value);
+ placeTip(root.querySelector('.plot'),{x:chart.scales.x.getPixelForValue(x),y},text,lock);
+}
+canvas.addEventListener('pointermove',e=>{
+ if(reveal.progress<1||pinned||e.pointerType==='touch')return;
+ const hit=hitAt(e);if(hit!==(focusModel??probe))compare(hit,false)
+});
+canvas.addEventListener('pointerleave',()=>{if(!pinned)clearTip()});
+canvas.addEventListener('click',e=>{
+ reveal.finish();
+ const hit=hitAt(e);
+ if(hit===null||(pinned&&(focusModel??probe)===hit))clearTip();else compare(hit,true);
+});
+root.querySelector('.popup button').onclick=()=>{clearTip();canvas.focus({preventScroll:true})};
+document.addEventListener('pointerdown',e=>{if(!tip.contains(e.target)&&e.target!==canvas&&!tip.hidden)clearTip()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!tip.hidden){clearTip();canvas.focus({preventScroll:true})}});
+canvas.addEventListener('keydown',e=>{
+ reveal.finish();
+ if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
+  e.preventDefault();
+  if(!shown.length)return;
+  const dir=e.key==='ArrowRight'?1:-1;
+  let next;
+  if(e.key==='Home')next=shown[0];
+  else if(e.key==='End')next=shown.at(-1);
+  else if(focusModel)next=shown[(shown.indexOf(focusModel)+dir+shown.length)%shown.length];
+  else if(dir>0)next=shown.find(r=>probe===null||r.x>=probe)??shown[0];
+  else next=shown.findLast(r=>probe===null||r.x<=probe)??shown.at(-1);
+  compare(next,false);
+ }else if(e.key==='Enter'||e.key===' '){e.preventDefault();compare(focusModel??probe??shown[0]??null,true)}
+});
+canvas.addEventListener('blur',()=>{if(!pinned)clearTip()});
+window.addEventListener('resize',()=>{if(!tip.hidden)clearTip()});
+new MutationObserver(updateTheme).observe(document.documentElement,{attributes:true,attributeFilter:['class']});
+updateTheme();
+reveal.watch(chart,root);
+});
+</script>

@@ -1,0 +1,222 @@
+<style>
+  #agent-weeks { margin: 2rem 0; font: 13px/1.6 system-ui, sans-serif; }
+  #agent-weeks .plot { position: relative; height: clamp(245px, 36vw, 330px); }
+  #agent-weeks .key { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
+  #agent-weeks .key::before { content: ""; width: 10px; height: 13px; background: linear-gradient(#68c69c 45%, #128c7c 45%); }
+  #agent-weeks .line { color: #334966; width: 22px; border-top: 2px solid currentColor; margin-left: 12px; }
+  #agent-weeks canvas { margin: 0; }
+  .dark #agent-weeks .line { color: #dbeafe; }
+</style>
+<div id="agent-weeks">
+  <div class="key">Agent Token 用量（对数）<span class="line" title="三周加权平均"></span>Commit</div>
+  <div class="plot">
+    <canvas role="img" aria-label="2026 年每周 Agent Token 总量用对数刻度表示，柱内按模型占比堆叠。Commit 三周加权均线取自 GitHub 贡献日历，采用线性刻度。"></canvas>
+  </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  // Weekly model usage relative to the busiest week. No absolute counts.
+  const series = [
+    ["gpt-5-mini","hsl(142, 56%, 82%)","hsl(142, 58%, 83%)",{"2":3e-05}],
+    ["gpt-5","hsl(144, 57%, 74%)","hsl(144, 59%, 75%)",{"23":0.00095,"26":0.00032,"28":0.00123,"29":0.00077,"33":3e-05,"36":3e-05}],
+    ["gpt-5.1-codex-mini","hsl(145, 58%, 77%)","hsl(145, 60%, 79%)",{"2":0.0}],
+    ["gpt-5.1-codex-max","hsl(147, 59%, 69%)","hsl(147, 61%, 70%)",{"1":0.00132,"2":1e-05}],
+    ["gpt-5.2","hsl(148, 60%, 72%)","hsl(148, 61%, 74%)",{"5":0.00036}],
+    ["gpt-5.2-codex","hsl(150, 61%, 64%)","hsl(150, 62%, 66%)",{"0":0.0,"1":0.00069}],
+    ["gpt-5.3-codex","hsl(152, 62%, 67%)","hsl(152, 63%, 70%)",{"3":0.00023,"4":0.00025,"5":0.00275,"8":5e-05}],
+    ["gpt-5.3-codex-spark","hsl(153, 63%, 59%)","hsl(153, 64%, 61%)",{"12":8e-05}],
+    ["gpt-5.4-mini","hsl(155, 64%, 62%)","hsl(155, 65%, 65%)",{"24":1e-05}],
+    ["gpt-5.4","hsl(157, 65%, 54%)","hsl(157, 66%, 57%)",{"9":0.00018,"10":0.00877,"11":0.01132,"12":0.02293,"13":0.00415,"14":0.00059,"15":0.00052,"16":0.00019,"17":3e-05,"18":0.00016,"19":0.00038,"20":0.0005,"21":0.00014,"22":0.00059,"23":0.00061,"24":0.00113,"25":0.00638,"26":0.00647,"27":0.00219}],
+    ["gpt-5.5","hsl(158, 66%, 57%)","hsl(158, 67%, 61%)",{"13":0.01658,"14":0.02585,"15":0.0392,"16":0.01673,"17":0.01571,"18":0.01536,"19":0.02068,"20":0.01416,"21":0.01939,"22":0.01633,"23":0.01442,"24":0.01237,"25":0.00034,"34":2e-05}],
+    ["gpt-5.6-luna","hsl(160, 68%, 49%)","hsl(160, 67%, 52%)",{"24":0.01405,"25":0.06181,"26":0.02377,"27":0.00587,"28":0.01723,"29":0.01986,"30":0.0093,"31":0.01424,"32":0.07585,"33":0.01359,"34":0.01254,"35":0.01468,"36":0.01808,"37":0.02694,"38":0.01069,"39":0.03708,"40":0.00753,"41":0.00575,"42":0.00158,"43":0.00155,"44":0.00014,"45":0.00111,"46":0.00155,"47":0.0004,"48":1e-05}],
+    ["gpt-5.6-terra","hsl(161, 69%, 52%)","hsl(161, 68%, 56%)",{"24":0.03625,"26":0.00187,"27":0.00064,"28":0.00865,"29":0.00332}],
+    ["gpt-5.6-sol","hsl(163, 70%, 44%)","hsl(163, 69%, 48%)",{"24":0.03197,"25":0.09982,"26":0.15857,"27":0.13038,"28":0.09369,"29":0.16934,"30":0.10904,"31":0.16548,"32":0.07096,"33":0.00203,"34":0.00187,"35":0.00284,"36":0.00132,"37":0.00113,"38":0.00144,"39":0.00147,"40":0.00132,"41":0.0013,"42":0.00139,"43":0.00119,"44":0.00021}],
+    ["gpt-6-luna","hsl(165, 71%, 47%)","hsl(165, 70%, 52%)",{"35":0.01515,"36":0.005,"37":0.00515,"38":0.01613,"39":0.00622,"40":0.00147,"41":0.00021}],
+    ["gpt-6-sol","hsl(166, 72%, 39%)","hsl(166, 71%, 43%)",{"35":0.06763,"36":0.03455,"37":0.00737}],
+    ["gpt-6-astra","hsl(168, 73%, 42%)","hsl(168, 72%, 47%)",{"32":0.0145,"33":0.02801,"34":0.01788,"35":0.03727,"36":0.00243,"37":0.00344,"38":0.00067,"39":0.00344,"40":0.00293,"41":0.00102,"42":0.01696,"43":0.00989}],
+    ["gpt-6.1-terra","hsl(170, 74%, 34%)","hsl(170, 73%, 39%)",{"40":0.05433,"41":0.02307,"42":0.03817,"43":0.02144,"44":0.00772,"45":0.00103,"46":0.00139,"47":0.00121,"48":0.00116,"49":5e-05}],
+    ["gpt-6.1-sol","hsl(171, 75%, 37%)","hsl(171, 73%, 43%)",{"36":0.08414,"37":0.09901,"38":0.11414,"39":0.04092,"40":0.03881,"41":0.15033,"42":0.02356,"43":0.02245,"44":2e-05}],
+    ["gpt-6.2-sol","hsl(173, 76%, 29%)","hsl(173, 74%, 34%)",{"43":0.01748,"44":0.02375,"45":0.04331,"46":0.05673,"47":0.02203,"48":0.04224,"49":0.00011}],
+    ["gpt-6.2-astra","hsl(174, 77%, 32%)","hsl(174, 75%, 38%)",{"43":0.06633,"44":0.03837,"45":0.01323,"46":0.01292,"47":0.00115,"48":0.00334}],
+    ["gpt-6.3-astra","hsl(176, 78%, 24%)","hsl(176, 76%, 30%)",{"46":0.03445,"47":0.05257,"48":0.25098,"49":0.00261}],
+    ["glm-4.7","hsl(305, 66%, 75%)","hsl(305, 72%, 82%)",{"0":2e-05,"1":0.00025,"2":6e-05,"5":0.00054,"6":0.00114,"7":0.00034,"8":2e-05,"9":0.0001}],
+    ["glm-5.1","hsl(305, 63%, 58%)","hsl(305, 70%, 68%)",{"16":0.00012,"17":0.00143,"18":0.001,"19":0.0002}],
+    ["glm-5.3","hsl(305, 72%, 41%)","hsl(305, 74%, 54%)",{"42":0.0008,"43":0.59961,"44":0.57233,"45":0.1682,"46":0.00805,"49":0.0}],
+    ["deepseek-v4-flash","hsl(236, 76%, 75%)","hsl(236, 78%, 78%)",{"13":5e-05,"14":3e-05,"15":6e-05,"16":0.00015,"17":0.00015,"23":0.0001,"24":0.0,"25":0.0002,"26":0.00094,"27":0.00345,"29":0.002,"30":0.0,"33":3e-05,"34":1e-05,"35":8e-05}],
+    ["deepseek-v4-pro","hsl(244, 77%, 62%)","hsl(244, 80%, 66%)",{"13":0.00197,"14":0.00025,"15":1e-05,"16":0.00101,"17":0.00182,"18":0.00172,"19":0.00208,"29":0.00222}],
+    ["deepseek-v4.1-flash","hsl(252, 78%, 48%)","hsl(252, 82%, 54%)",{"42":0.00649,"43":0.06485,"44":0.00218,"45":0.65688,"46":0.20137,"47":0.04042,"48":9e-05}],
+    ["kimi-for-coding","hsl(45, 88%, 77%)","hsl(45, 90%, 79%)",{"23":1e-05,"33":0.00038}],
+    ["kimi-k2.5","hsl(41, 88%, 65%)","hsl(41, 90%, 67%)",{"1":0.0004,"2":4e-05,"3":0.00019,"5":0.00017,"7":2e-05}],
+    ["kimi-k2.6","hsl(38, 89%, 64%)","hsl(38, 91%, 68%)",{"13":0.00065,"16":0.00454,"17":0.00279,"18":0.00089,"19":0.00228,"20":3e-05}],
+    ["kimi-k2.7-code","hsl(34, 89%, 52%)","hsl(34, 91%, 56%)",{"20":0.00229,"21":0.00288}],
+    ["kimi-k3","hsl(31, 90%, 51%)","hsl(31, 92%, 57%)",{"25":0.00966,"26":0.00736,"27":0.00649,"28":0.0049,"29":0.02021,"30":0.00389,"31":0.00421,"32":0.00171}],
+    ["kimi-k3.1-pro","hsl(27, 90%, 39%)","hsl(27, 92%, 45%)",{"44":0.22191,"45":0.08266,"46":0.16573,"47":0.03085,"49":0.0}],
+    ["claude-haiku-4.5","hsl(26, 84%, 80%)","hsl(26, 86%, 82%)",{"4":4e-05,"5":0.00278}],
+    ["claude-sonnet-4.5","hsl(24, 84%, 70%)","hsl(24, 86%, 72%)",{"0":0.00058,"1":8e-05,"3":0.00022,"5":0.00139,"6":2e-05}],
+    ["claude-opus-4.5","hsl(22, 84%, 71%)","hsl(22, 86%, 74%)",{"0":0.00159,"1":0.00228}],
+    ["claude-sonnet-4.6","hsl(20, 83%, 61%)","hsl(20, 85%, 64%)",{"4":0.00411,"5":0.00792,"6":0.00036,"7":0.00137}],
+    ["claude-opus-4.6","hsl(18, 83%, 62%)","hsl(18, 85%, 66%)",{"3":0.00155,"4":0.0002,"5":0.0027,"7":0.00047}],
+    ["claude-fable-5.2","hsl(16, 83%, 52%)","hsl(16, 85%, 56%)",{"42":0.00616}],
+    ["claude-haiku-5.5","hsl(14, 83%, 53%)","hsl(14, 85%, 58%)",{"42":1e-05}],
+    ["claude-sonnet-5.5","hsl(12, 82%, 43%)","hsl(12, 84%, 48%)",{"38":1e-05,"40":3e-05}],
+    ["claude-opus-5.5","hsl(10, 82%, 44%)","hsl(10, 84%, 50%)",{"38":0.06949,"39":0.09828,"40":0.03327,"41":0.03773,"42":0.01722}],
+    ["gemini-3-flash","hsl(192, 82%, 79%)","hsl(192, 84%, 81%)",{"0":0.00059,"1":0.00089,"2":0.00011,"3":0.00032,"4":8e-05,"5":0.00094,"6":9e-05,"13":0.00011,"29":0.00122}],
+    ["gemini-3-pro","hsl(194, 83%, 67%)","hsl(194, 85%, 70%)",{"0":0.0,"1":0.00014,"3":2e-05}],
+    ["gemini-3.1-pro","hsl(197, 83%, 67%)","hsl(197, 85%, 71%)",{"5":0.00072,"12":6e-05,"13":0.00016}],
+    ["gemini-4-argon","hsl(199, 84%, 55%)","hsl(199, 86%, 60%)",{"38":0.0015}],
+    ["gemini-4-helium","hsl(201, 85%, 55%)","hsl(201, 87%, 60%)",{"47":0.00855}],
+    ["gemini-4-hydrogen","hsl(204, 85%, 43%)","hsl(204, 87%, 49%)",{"45":9e-05}],
+    ["gemini-4-neon","hsl(206, 86%, 43%)","hsl(206, 88%, 50%)",{"44":0.01929,"45":0.03344,"46":0.01096,"47":0.01488,"48":0.02121,"49":3e-05}],
+    ["ark-code","hsl(212, 82%, 74%)","hsl(212, 84%, 78%)",{"0":0.01515,"1":0.00614,"2":0.00325,"3":0.00312,"4":0.0009,"7":1e-05}],
+    ["doubao-seed-2.0-code","hsl(226, 84%, 42%)","hsl(226, 86%, 48%)",{"7":0.00113,"8":0.00032,"10":0.00018,"11":0.00029}],
+    ["qwen3.6-35b-a3b","hsl(272, 70%, 76%)","hsl(272, 74%, 78%)",{"34":0.00076}],
+    ["qwen3.8-flash-next","hsl(279, 72%, 61%)","hsl(279, 76%, 66%)",{"34":0.00154}],
+    ["qwen4-35b-a3b","hsl(286, 74%, 46%)","hsl(286, 78%, 54%)",{"45":5e-05,"46":2e-05,"47":1e-05}],
+    ["x-preview-f","hsl(215, 16%, 79%)","hsl(215, 18%, 77%)",{"30":0.00416}],
+    ["grok-code-fast-1","hsl(215, 16%, 68%)","hsl(215, 18%, 67%)",{"6":0.0}],
+    ["muse-spark-1.3","hsl(215, 17%, 70%)","hsl(215, 18%, 69%)",{"37":0.00077}],
+    ["minimax-m2.5","hsl(215, 17%, 59%)","hsl(215, 18%, 59%)",{"6":0.00044,"7":0.00039}],
+    ["mimo-v2.6-flash","hsl(215, 17%, 61%)","hsl(215, 18%, 61%)",{"37":3e-05}],
+    ["hy3","hsl(215, 17%, 50%)","hsl(215, 18%, 51%)",{"25":7e-05}],
+    ["nemotron-3-ultra","hsl(215, 18%, 52%)","hsl(215, 18%, 53%)",{"25":0.00014}],
+    ["hy4-flash","hsl(215, 18%, 41%)","hsl(215, 18%, 43%)",{"43":1e-05}]
+  ];
+  // Monday buckets clipped to 2026. Token records start on Jan 19 (index 3).
+  // Weekly GitHub contribution cells, used as a proxy for commits.
+  const commits = [0.097, 0.049, 0.011, 0.254, 0.292, 0.092, 0.13, 0.059, 0.243, 0.254, 0.173, 0.162, 0.103, 0.265, 0.319, 0.097, 0.189, 0.097, 0.038, 0.146, 0.141, 0.038, 0.254, 0.13, 0.178, 0.195, 0.135, 0.297, 0.33, 0.286, 0.189, 0.346, 0.276, 0.276, 0.503, 0.222, 0.443, 0.141, 0.53, 0.422, 0.557, 0.843, 0.411, 0.416, 0.676, 0.146, 0.768, 0.341, 1.0, 0.292, 0.114, 0.249, 0.038];
+  // Give the current week twice the weight of each available neighbor.
+  const trend = commits.map((value, i) => {
+    const prev = commits[i - 1], next = commits[i + 1];
+    return (2 * value + (prev ?? 0) + (next ?? 0)) /
+      (2 + Number(prev !== undefined) + Number(next !== undefined));
+  });
+  const peak = Math.max(...trend);
+  const weeks = commits.map((_, i) => i === 0 ? '01-01' :
+    new Date(Date.UTC(2026, 0, 5 + 7 * (i - 1))).toISOString().slice(5, 10));
+  // Scale each weekly total once, preserving the model shares inside the bar.
+  const totals = weeks.map((_, i) => i < 3 ? null :
+    series.reduce((sum, [, , , points]) => sum + (points[i - 3] ?? 0), 0));
+  const positive = totals.filter(total => total > 0);
+  const baseline = Math.min(...positive) / 2;
+  const logRange = Math.log(Math.max(...positive) / baseline);
+  const factors = totals.map(total => total > 0 ? Math.log(total / baseline) / logRange / total : 0);
+  const dark = () => document.documentElement.classList.contains('dark');
+  const ink = () => getComputedStyle(document.querySelector('#agent-weeks .line')).color;
+  const reveal = chartReveal(1650);
+  const chart = new Chart(document.querySelector('#agent-weeks canvas'), {
+    type: 'bar',
+    plugins: [{
+      id: 'commitOutline',
+      beforeEvent() {
+        if (reveal.progress < 1) return false;
+      },
+      beforeDatasetDraw({ctx, chartArea, scales}, {meta}) {
+        // Leave the final quarter of the animation for the last stacks to grow.
+        const week = reveal.progress * (weeks.length - 1) / 0.75;
+        if (meta.type === 'bar') {
+          if (reveal.progress === 1) return;
+          const base = chartArea.bottom;
+          meta.data.forEach((bar, i) => {
+            if (i >= week || !meta.controller.getDataset().data[i]) return;
+            const growth = 1 - Math.max(0, 1 - (week - i) * 3 / (weeks.length - 1)) ** 3;
+            // All segments in a week share the same baseline and scale.
+            ctx.save();
+            ctx.translate(0, base * (1 - growth));
+            ctx.scale(1, growth);
+            bar.draw(ctx);
+            ctx.restore();
+          });
+          return false;
+        }
+        if (reveal.progress < 1) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, 0, scales.x.getPixelForValue(0) + week * chartArea.width / weeks.length, chartArea.bottom);
+          ctx.clip();
+        }
+        ctx.save();
+        ctx.beginPath();
+        meta.dataset.path(ctx);
+        ctx.strokeStyle = dark() ? '#18181b' : '#fff';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.restore();
+      },
+      afterDatasetDraw({ctx}, {meta}) {
+        if (meta.type === 'line' && reveal.progress < 1) ctx.restore();
+      }
+    }],
+    data: {
+      labels: weeks,
+      datasets: [{
+        type: 'line',
+        label: 'Commit',
+        data: trend.map(value => value / peak),
+        yAxisID: 'activity',
+        borderColor: ink(),
+        backgroundColor: ink(),
+        borderWidth: 2,
+        cubicInterpolationMode: 'monotone',
+        pointRadius: 0,
+        pointHitRadius: 5,
+        pointHoverRadius: 3
+      }, ...series.map(([label, lightColor, darkColor, points]) => ({
+        label,
+        yAxisID: 'y',
+        data: totals.map((total, i) => total === null ? null : (points[i - 3] ?? 0) * factors[i]),
+        backgroundColor: dark() ? darkColor : lightColor,
+        borderColor: dark() ? '#18181b' : '#fff',
+        borderWidth: 0.8,
+        borderSkipped: false,
+        borderRadius: 1
+      }))]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      scales: {
+        x: {
+          stacked: true,
+          grid: {display: false},
+          ticks: {
+            color: dark() ? '#b1b8c5' : '#596371',
+            maxRotation: 0,
+            autoSkip: false,
+            callback(i) {
+              const month = weeks[i].slice(0, 2);
+              if (i && month === weeks[i-1].slice(0, 2)) return '';
+              if (this.width < 460 && Number(month) % 2 === 0) return '';
+              return Number(month) + '月';
+            }
+          }
+        },
+        y: {stacked: true, display: false, min: 0, max: 1.03},
+        activity: {axis: 'y', display: false, min: 0, max: 1.03}
+      },
+      plugins: {
+        legend: {display: false},
+        tooltip: {
+          mode: 'nearest',
+          intersect: true,
+          callbacks: {
+            title: items => items[0].label + ' 当周',
+            label: item => item.dataset.label
+          }
+        }
+      }
+    }
+  });
+  reveal.watch(chart, document.getElementById('agent-weeks'));
+  new MutationObserver(() => {
+    chart.options.scales.x.ticks.color = dark() ? '#b1b8c5' : '#596371';
+    const [line, ...bars] = chart.data.datasets;
+    line.borderColor = line.backgroundColor = ink();
+    bars.forEach((dataset, i) => {
+      dataset.backgroundColor = series[i][dark() ? 2 : 1];
+      dataset.borderColor = dark() ? '#18181b' : '#fff';
+    });
+    chart.update('none');
+  }).observe(document.documentElement, {attributes: true, attributeFilter: ['class']});
+});
+</script>
