@@ -98,8 +98,8 @@ Buchanan, E. Kelly, et al. "Benchmarks as software: Terminal-Bench and the case 
 
 {{< figure layout="gutter"
   src="https://api-docs.deepseek.com/img/v4.1_261017_perf_cost_en.png"
-  alt="DeepSeek V4.1-Flash-1017 与其他模型的任务成功率和推理成本对比。"
-  caption="在相近的推理成本下，DeepSeek V4.1-Flash-1017 能完成更多任务。"
+  alt="DeepSeek V4.1-Flash-1017 与其他模型在 DeepSWE 1.1 的任务成功率和推理成本对比。"
+  caption="DeepSeek V4.1-Flash-1017 能用更低的成本更好地完成任务（DeepSWE 1.1 数据集）。"
 >}}
 
 - 第二条是中杯模型与 Flash 模型追平甚至反超上一代旗舰，能力明显向低延迟、低成本区间下沉。以 DeepSeek 为例，9 月发布的 DeepSeek V4.1 Flash 在多项基准测试中超过了自家参数规模更大的 V4 Pro；10 月推出的 V4.1-Flash-1017 进一步提高了任务成功率，缩短了输出长度与执行时间，推进了性能与成本之间的帕累托前沿，呼应了社区常说的“DeepSeek 斩杀线”。{{%sidenote "deepseek-pareto-curve" %}}当一个模型能够以极低的成本，交付接近旗舰模型的结果时，那些价格更高、能力却没有明显优势的模型，便逐渐失去了作为日常默认选项的理由。{{% /sidenote %}}与此同时，得益于 Flash 模型较低的激活参数和推理优化，推理平台已能提供每秒数百乃至上千 Token 的输出速度。这使 Flash 模型尤其适合承担 Agent 工作流中的高频执行环节，如代码修改、工具调用、测试与迭代。
